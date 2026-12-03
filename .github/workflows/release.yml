@@ -247,6 +247,7 @@ jobs:
           **Installieren:** ESP32 Port Studio laden (\`PortStudio-…\` unten, Windows, macOS oder Linux), Gerät per USB
           anschließen, *Firmware → Update installieren*. Neues Gerät oder altes Layout: *Komplett flashen*.
           Linux: Archiv entpacken und \`./install.sh\` ausführen (mit \`sudo\` inkl. USB-Rechten).
+          Anleitung: [Schnellstart](https://github.com/${GITHUB_REPOSITORY}/blob/main/studio/docs/ANLEITUNG.md) · [Handbuch](https://github.com/${GITHUB_REPOSITORY}/blob/main/studio/docs/HANDBUCH.md)
 
           - \`furi_esp32.bin\`, \`bootloader.bin\`, \`partition-table.bin\` – Images (0x10000 / 0x0 / 0x8000)
           - \`sdcard.zip\` – Inhalt der SD-Karte inkl. Apps (in der App: *SD-Karte* bzw. *Apps*)

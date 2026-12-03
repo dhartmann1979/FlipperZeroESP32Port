@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/banner.png" alt="T-Embed Flipper Zero" width="100%"></p>
+
 > [!CAUTION]
 > ## 🚨 SECURITY WARNING — DO NOT FLASH "L15Dev" FIRMWARE 🚨
 >
@@ -16,6 +18,7 @@ A port of the [Flipper Zero](https://flipperzero.one/) firmware to ESP32-based d
 [`studio/`](studio) contains **ESP32 Port Studio**, a desktop app for Windows, macOS and Linux: flash the firmware
 over USB (OTA or full flash via download mode), sync the SD card with the release content, install FAP apps,
 manage files and mirror the screen live. Releases of this repository ship firmware, `sdcard.zip` and the app.
+German guides: [Schnellstart](studio/docs/ANLEITUNG.md) · [Handbuch](studio/docs/HANDBUCH.md). Logo and icon set: [`docs/brand`](docs/brand).
 
 ## Discord
 

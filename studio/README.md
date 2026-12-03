@@ -1,5 +1,9 @@
 # ESP32 Port Studio
 
+![T-Embed Flipper Zero](../docs/brand/banner-1280.png)
+
+**[Schnellstart](docs/ANLEITUNG.md) · [Handbuch](docs/HANDBUCH.md)**
+
 Desktop-App für den Flipper-Zero-ESP32-Port auf dem **LilyGo T-Embed CC1101** – für Windows, macOS und Linux,
 gebaut mit Flutter im Die-N8schicht-Design (Farbprofil „T-Embed“ in Bernstein, weitere Profile wählbar).
 
