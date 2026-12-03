@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import struct
+import time
 import zipfile
 from pathlib import Path
 
@@ -138,6 +139,10 @@ def test_ota_update(emu, dev):
     img = _fake_app_image("2.1.0")
     dev.start_ota_update(img)
     assert (emu.storage.root / "ext/update/furi_esp32.bin").read_bytes() == img
+    # Der Neustart hat keine Antwort – warten, bis der Emulator ihn verarbeitet hat
+    end = time.monotonic() + 3
+    while not emu.reboots and time.monotonic() < end:
+        time.sleep(0.02)
     assert emu.reboots == [system_pb2.RebootRequest.UPDATE]
 
 
