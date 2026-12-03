@@ -18,7 +18,7 @@ from portstudio.emulator import Emulator
 from portstudio.firmware import flasher, image, releases
 from portstudio.proto import flipper_pb2, system_pb2
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture

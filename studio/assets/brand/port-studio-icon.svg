@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A1608"/>
+      <stop offset="1" stop-color="#0B0704"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.2" r="0.9">
+      <stop offset="0" stop-color="#FF8A1F" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FF8A1F" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB24A"/>
+      <stop offset="1" stop-color="#FF8A1F"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glow)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#FF8A1F" stroke-opacity="0.35"/>
+  <!-- Gehäuse -->
+  <rect x="26" y="74" width="204" height="108" rx="54" fill="#141414" stroke="#3A2A1C" stroke-width="3"/>
+  <!-- Display -->
+  <rect x="50" y="98" width="100" height="60" rx="6" fill="url(#lcd)"/>
+  <g fill="#1A0E00">
+    <rect x="58" y="138" width="8" height="8"/><rect x="66" y="130" width="8" height="8"/>
+    <rect x="74" y="122" width="8" height="8"/><rect x="82" y="114" width="8" height="8"/>
+    <rect x="90" y="122" width="8" height="8"/><rect x="98" y="130" width="8" height="8"/>
+    <rect x="106" y="122" width="8" height="8"/><rect x="114" y="114" width="8" height="8"/>
+    <rect x="122" y="106" width="8" height="8"/><rect x="130" y="114" width="8" height="8"/>
+    <rect x="138" y="122" width="6" height="8"/>
+  </g>
+  <!-- Drehrad -->
+  <circle cx="190" cy="128" r="28" fill="#0A0A0A" stroke="#2C2C2C" stroke-width="4"/>
+  <circle cx="190" cy="128" r="10" fill="#FF8A1F"/>
+  <!-- USB-Pfeil -->
+  <path d="M128 196 v28 M116 212 l12 12 l12 -12" stroke="#FF8A1F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

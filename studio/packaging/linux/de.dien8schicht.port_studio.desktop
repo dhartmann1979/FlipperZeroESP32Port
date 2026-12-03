@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=ESP32 Port Studio
+GenericName=Flipper-Port-Verwaltung
+GenericName[en]=Flipper port manager
+Comment=Firmware, SD-Karte und Apps für den Flipper-Zero-Port auf dem LilyGo T-Embed
+Comment[en]=Firmware, SD card and apps for the Flipper Zero port on the LilyGo T-Embed
+Exec=port-studio
+TryExec=port-studio
+Icon=de.dien8schicht.port_studio
+Terminal=false
+SingleMainWindow=true
+Categories=Development;Electronics;Utility;
+Keywords=Flipper;ESP32;T-Embed;CC1101;Firmware;Flashen;SD;FAP;
+StartupNotify=true
+StartupWMClass=de.dien8schicht.port_studio
+X-KDE-StartupNotify=true

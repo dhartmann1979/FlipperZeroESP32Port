@@ -1,0 +1,49 @@
+name: port_studio
+description: "Desktop-App für den Flipper-Zero-Port auf dem LilyGo T-Embed CC1101."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  archive: ^4.7.1
+  crypto: ^3.0.8
+  file_selector: ^1.1.0
+  fixnum: ^1.1.1
+  flutter:
+    sdk: flutter
+  flutter_libserialport: ^0.6.0
+  flutter_svg: ^2.5.1
+  http: ^1.6.0
+  material_ui: ^1.12.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  protobuf: ^6.1.0
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+  fonts:
+    - family: IBMPlexSans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-400.ttf
+        - asset: assets/fonts/IBMPlexSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSans-700.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-400.ttf
+        - asset: assets/fonts/JetBrainsMono-600.ttf
+          weight: 600
+        - asset: assets/fonts/JetBrainsMono-700.ttf
+          weight: 700

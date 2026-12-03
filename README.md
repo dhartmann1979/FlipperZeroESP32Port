@@ -11,6 +11,12 @@
 
 A port of the [Flipper Zero](https://flipperzero.one/) firmware to ESP32-based development boards. This project brings the Flipper Zero UI, services, and application framework to affordable ESP32 hardware — no Flipper Zero required.
 
+## ESP32 Port Studio (desktop app)
+
+[`studio/`](studio) contains **ESP32 Port Studio**, a desktop app for Windows, macOS and Linux: flash the firmware
+over USB (OTA or full flash via download mode), sync the SD card with the release content, install FAP apps,
+manage files and mirror the screen live. Releases of this repository ship firmware, `sdcard.zip` and the app.
+
 ## Discord
 
 Join the [Flipper Zero meets ESP32 - Discord](https://discord.gg/5DnAqFXaBC) for support and announcements.

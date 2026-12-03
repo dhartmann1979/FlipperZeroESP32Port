@@ -1,0 +1,92 @@
+name: ESP32 Port Studio (Tests)
+
+on:
+  pull_request:
+    paths:
+      - 'studio/**'
+      - 'tools/portstudio/**'
+      - 'components/flipper_protobuf/**'
+      - '.github/workflows/port-studio.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'studio/**'
+      - 'tools/portstudio/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  # Python-Werkzeuge (CLI + Emulator), gegen die auch die App getestet wird
+  tools:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: tools/portstudio
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: Proto-Module passen zur Firmware
+        shell: bash
+        run: |
+          python - <<'PY'
+          import re
+          from portstudio.proto import flipper_pb2
+          fw = open("../../components/flipper_protobuf/flipper.pb.h").read()
+          tags = {m[1]: int(m[2]) for m in re.finditer(r"#define PB_Main_(\w+)_tag\s+(\d+)", fw)}
+          fields = flipper_pb2.Main.DESCRIPTOR.fields_by_name
+          bad = [k for k, v in tags.items() if k not in fields or fields[k].number != v]
+          assert not bad, f"Abweichende RPC-Tags: {bad}"
+          print(f"{len(tags)} RPC-Tags stimmen überein")
+          PY
+
+  # Flutter-App: Analyse, Tests (gegen den Emulator), Builds für alle drei Systeme
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: studio
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Linux-Werkzeuge
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y libgtk-3-dev ninja-build clang cmake pkg-config
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Emulator-Abhängigkeiten
+        run: |
+          pip install -r ../tools/portstudio/requirements.txt
+          echo "PORTSTUDIO_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyse
+        if: runner.os == 'Linux'
+        run: flutter analyze
+      - run: flutter test
+      - run: flutter build ${{ matrix.platform }} --release

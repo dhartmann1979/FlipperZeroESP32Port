@@ -34,6 +34,7 @@ env:
   SCRIPT_KEY: t_embed
   BUILD_DIR: build_t_embed
   CHIP: esp32s3
+  FLUTTER_VERSION: '3.50.1'
   FLASH_SIZE: 16MB
 
 jobs:
@@ -169,41 +170,54 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            asset: PortStudio-linux-x86_64
+            platform: linux
           - os: windows-latest
-            asset: PortStudio-windows-x86_64.exe
+            platform: windows
+          - os: macos-latest
+            platform: macos
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: desktop_app
+        working-directory: studio
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Abhängigkeiten
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pytest
-      - name: Tests
+      - uses: actions/checkout@v5
+      - name: Linux-Werkzeuge
         if: runner.os == 'Linux'
-        run: python -m pytest -q
-      - name: Bauen
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name PortStudio \
-            --paths . --collect-data esptool --collect-submodules esptool \
-            --hidden-import portstudio.cli packaging/run_portstudio.py
+          sudo apt-get update || true
+          sudo apt-get install -y libgtk-3-dev ninja-build clang cmake pkg-config
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Bauen
+        run: flutter build ${{ matrix.platform }} --release
+      - name: Paket schnüren
+        run: |
           mkdir -p ../app_out
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            cp dist/PortStudio.exe "../app_out/${{ matrix.asset }}"
-          else
-            cp dist/PortStudio "../app_out/${{ matrix.asset }}"
-            cp packaging/99-portstudio.rules ../app_out/
-          fi
+          case "${{ matrix.platform }}" in
+            linux)
+              P=PortStudio-linux-x86_64
+              mkdir -p "$P"
+              cp -a build/linux/x64/release/bundle/. "$P/"
+              cp -a packaging/linux/icons "$P/"
+              cp packaging/linux/de.dien8schicht.port_studio.desktop packaging/linux/de.dien8schicht.port_studio.metainfo.xml \
+                 packaging/linux/install.sh packaging/linux/99-port-studio.rules "$P/"
+              tar czf "../app_out/$P.tar.gz" "$P" ;;
+            windows)
+              cd build/windows/x64/runner/Release
+              7z a -tzip "$GITHUB_WORKSPACE/app_out/PortStudio-windows-x86_64.zip" . >/dev/null ;;
+            macos)
+              cd build/macos/Build/Products/Release
+              ditto -c -k --keepParent "ESP32 Port Studio.app" "$GITHUB_WORKSPACE/app_out/PortStudio-macos.zip" ;;
+          esac
+          ls -l ../app_out
       - uses: actions/upload-artifact@v7
         with:
-          name: release-app-${{ runner.os }}
+          name: release-app-${{ matrix.platform }}
           path: app_out/
           retention-days: 7
 
@@ -227,8 +241,9 @@ jobs:
           cat > notes.md <<EOF
           Firmware **${VERSION}** für LilyGo T-Embed CC1101 (${BOARD}).
 
-          **Installieren:** ESP32 Port Studio starten (\`PortStudio-…\` unten), Gerät per USB anschließen,
-          *Firmware → Update über USB*. Neues Gerät oder altes Layout: *Komplett flashen*.
+          **Installieren:** ESP32 Port Studio laden (\`PortStudio-…\` unten, Windows, macOS oder Linux), Gerät per USB
+          anschließen, *Firmware → Update installieren*. Neues Gerät oder altes Layout: *Komplett flashen*.
+          Linux: Archiv entpacken und \`./install.sh\` ausführen (mit \`sudo\` inkl. USB-Rechten).
 
           - \`furi_esp32.bin\`, \`bootloader.bin\`, \`partition-table.bin\` – Images (0x10000 / 0x0 / 0x8000)
           - \`sdcard.zip\` – Inhalt der SD-Karte inkl. Apps (in der App: *SD-Karte* bzw. *Apps*)

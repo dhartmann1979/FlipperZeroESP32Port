@@ -1,0 +1,7 @@
+# udev-Regeln für ESP32 Port Studio (Linux):
+#   sudo cp 99-portstudio.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+# Alternativ: Benutzer in die Gruppe "dialout" (bzw. "uucp" auf Arch) aufnehmen und neu anmelden.
+# ESP32-S3 USB-Serial/JTAG (Konsole, esptool)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", MODE="0666", TAG+="uaccess"
+# RPC-Bridge der Firmware (Flipper-kompatible IDs)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0666", TAG+="uaccess"

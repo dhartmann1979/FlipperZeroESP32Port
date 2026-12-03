@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream-Beschreibung: Anzeige mit Symbol in GNOME Software und KDE Discover -->
+<component type="desktop-application">
+  <id>de.dien8schicht.port_studio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>ESP32 Port Studio</name>
+  <summary xml:lang="de">Firmware, SD-Karte und Apps für den Flipper-Zero-Port auf dem T-Embed</summary>
+  <summary>Firmware, SD card and apps for the Flipper Zero port on the T-Embed</summary>
+  <description>
+    <p xml:lang="de">Flasht die Firmware des Flipper-Zero-ESP32-Ports per USB (OTA-Update oder komplett über den
+    Download-Modus), gleicht die SD-Karte mit dem Release-Inhalt ab, installiert FAP-Apps, verwaltet Dateien und zeigt
+    den Bildschirm live.</p>
+    <p>Flashes the Flipper Zero ESP32 port firmware over USB (OTA update or full flash via download mode), syncs the SD
+    card with the release content, installs FAP apps, manages files and mirrors the screen live.</p>
+  </description>
+  <launchable type="desktop-id">de.dien8schicht.port_studio.desktop</launchable>
+  <icon type="stock">de.dien8schicht.port_studio</icon>
+  <url type="homepage">https://github.com/dhartmann1979/FlipperZeroESP32Port</url>
+  <categories><category>Development</category><category>Electronics</category></categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-03"/>
+  </releases>
+</component>

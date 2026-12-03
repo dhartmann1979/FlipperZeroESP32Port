@@ -5,25 +5,22 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "portstudio"
 dynamic = ["version"]
-description = "ESP32 Port Studio – Desktop-Begleiter für den Flipper-Zero-ESP32-Port (Dateien, Apps, Firmware über USB)"
+description = "Kommandozeile und Geräte-Emulator zu ESP32 Port Studio (Flipper-Zero-ESP32-Port über USB)"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.10"
 dependencies = [
-    "PySide6-Essentials>=6.6",
     "protobuf>=7.35",
     "pyserial>=3.5",
     "esptool>=5.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "grpcio-tools>=1.80", "pyinstaller>=6.10"]
+dev = ["pytest>=8", "grpcio-tools>=1.80"]
 
 [project.scripts]
 portstudio-cli = "portstudio.cli:main"
-
-[project.gui-scripts]
-portstudio = "portstudio.__main__:main"
+portstudio-emulator = "portstudio.emulator:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "portstudio.__version__" }
