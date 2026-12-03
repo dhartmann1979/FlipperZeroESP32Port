@@ -79,6 +79,9 @@ jobs:
         run: |
           pip install -r ../tools/portstudio/requirements.txt
           echo "PORTSTUDIO_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: macOS-Werkzeuge (libserialport wird aus dem Quelltext gebaut)
+        if: runner.os == 'macOS'
+        run: brew install automake libtool
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
