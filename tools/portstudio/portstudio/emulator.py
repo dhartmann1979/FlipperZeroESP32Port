@@ -343,7 +343,7 @@ def main() -> None:
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO)
     emu = Emulator(Path(a.root), a.port).start()
-    print(f"Emulator läuft: {emu.url}  (SD = {Path(a.root).resolve()}/ext)")
+    print(f"Emulator läuft: {emu.url}  (SD = {Path(a.root).resolve()}/ext)", flush=True)
     try:
         while True:
             time.sleep(1)

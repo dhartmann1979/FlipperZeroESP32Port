@@ -32,8 +32,12 @@ class Emulator {
     final tools = File.fromUri(Platform.script).parent.path.contains('studio')
         ? '${Directory.current.path}/../tools/portstudio'
         : 'tools/portstudio';
-    final proc = await Process.start(py, ['-m', 'portstudio.emulator', '--root', root.path, '--port', '$port'],
-        workingDirectory: tools);
+    final proc = await Process.start(
+      py,
+      ['-u', '-m', 'portstudio.emulator', '--root', root.path, '--port', '$port'],
+      workingDirectory: tools,
+      environment: {'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'},
+    );
     final ready = proc.stdout.transform(utf8.decoder).firstWhere((l) => l.contains('Emulator läuft'));
     proc.stderr.transform(utf8.decoder).listen((_) {});
     await ready.timeout(const Duration(seconds: 15));
