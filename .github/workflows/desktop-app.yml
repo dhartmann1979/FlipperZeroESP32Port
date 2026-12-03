@@ -1,0 +1,46 @@
+name: ESP32 Port Studio (Tests)
+
+on:
+  pull_request:
+    paths:
+      - 'desktop_app/**'
+      - '.github/workflows/desktop-app.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop_app/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop_app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: Proto-Module passen zur Firmware
+        run: |
+          python - <<'EOF'
+          import re
+          from portstudio.proto import flipper_pb2
+          fw = open("../components/flipper_protobuf/flipper.pb.h").read()
+          tags = {m[1]: int(m[2]) for m in re.finditer(r"#define PB_Main_(\w+)_tag\s+(\d+)", fw)}
+          fields = flipper_pb2.Main.DESCRIPTOR.fields_by_name
+          bad = [k for k, v in tags.items() if k not in fields or fields[k].number != v]
+          assert not bad, f"Abweichende RPC-Tags: {bad}"
+          print(f"{len(tags)} RPC-Tags stimmen überein")
+          EOF
+        shell: bash

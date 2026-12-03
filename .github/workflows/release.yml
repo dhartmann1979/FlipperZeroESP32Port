@@ -1,0 +1,245 @@
+name: Release (Firmware + SD + ESP32 Port Studio)
+
+# Erzeugt ein GitHub-Release, aus dem ESP32 Port Studio Firmware, sdcard.zip
+# und den App-Katalog lädt.
+#
+#   * Tag pushen:            git tag v2.0.0-dh1 && git push origin v2.0.0-dh1
+#   * oder manuell starten:  Actions → "Release …" → Run workflow (Version eingeben)
+#
+# Die Version landet in components/toolbox/fw_version.h (FURI_ESP32_VERSION),
+# damit Image-Header, version.txt und Release-Tag übereinstimmen.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version ohne v (z. B. 2.0.0-dh1)"
+        required: true
+      prerelease:
+        description: "Als Vorab-Release markieren"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BOARD: lilygo_t_embed_cc1101
+  SCRIPT_KEY: t_embed
+  BUILD_DIR: build_t_embed
+  CHIP: esp32s3
+  FLASH_SIZE: 16MB
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRE: ${{ inputs.prerelease }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION#v}"
+            PRE="${INPUT_PRE}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+            case "$VERSION" in *-*) PRE=true ;; *) PRE=false ;; esac
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]{0,30}$'; then
+            echo "Ungültige Version: $VERSION" >&2; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
+
+  firmware:
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Version setzen
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          sed -i -E "s/^(#define[ \t]+FURI_ESP32_VERSION[ \t]+)\"[^\"]*\"/\1\"${VERSION}\"/" components/toolbox/fw_version.h
+          grep FURI_ESP32_VERSION components/toolbox/fw_version.h | head -1
+          printf '%s' "$VERSION" > sdcard/version.txt
+          rm -f sdkconfig "$BUILD_DIR/sdkconfig"
+
+      - name: ESP-IDF-Abhängigkeiten
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git wget flex bison gperf python3 python3-pip python3-venv \
+            cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0 libglib2.0-dev
+
+      - name: Cache ESP-IDF
+        uses: actions/cache@v6
+        id: idf-cache
+        with:
+          path: ~/esp/esp-idf
+          key: esp-idf-v5.4.1
+
+      - name: ESP-IDF v5.4.1 holen
+        if: steps.idf-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/esp
+          git clone --branch v5.4.1 --depth 1 --recursive --shallow-submodules \
+            https://github.com/espressif/esp-idf.git ~/esp/esp-idf
+
+      - name: Cache ESP-IDF-Tools
+        uses: actions/cache@v6
+        id: idf-tools-cache
+        with:
+          path: ~/.espressif
+          key: esp-idf-tools-v5.4.1
+
+      - name: ESP-IDF-Tools installieren
+        if: steps.idf-tools-cache.outputs.cache-hit != 'true'
+        run: ~/esp/esp-idf/install.sh all
+
+      - name: Firmware bauen
+        run: |
+          source ~/esp/esp-idf/export.sh
+          bash ./build.sh --board "$SCRIPT_KEY" --build-only
+
+      - name: Release-Dateien zusammenstellen
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          OUT=release_out
+          rm -rf "$OUT" && mkdir -p "$OUT" pkg/bootloader pkg/partition_table
+          cp "$BUILD_DIR/furi_esp32.bin"                       "$OUT/furi_esp32.bin"
+          cp "$BUILD_DIR/bootloader/bootloader.bin"            "$OUT/bootloader.bin"
+          cp "$BUILD_DIR/partition_table/partition-table.bin"  "$OUT/partition-table.bin"
+          [ -f "$BUILD_DIR/flash_project_args" ] && cp "$BUILD_DIR/flash_project_args" "$OUT/flash_args.txt"
+          printf '%s' "$VERSION" > "$OUT/version.txt"
+
+          # Image-Version muss zum Release passen (ESP32 Port Studio prüft das)
+          python3 - "$OUT/furi_esp32.bin" "$VERSION" <<'PY'
+          import sys
+          data = open(sys.argv[1], "rb").read()
+          ver = data[48:80].split(b"\0", 1)[0].decode()
+          assert ver == sys.argv[2], f"Image-Version {ver!r} != Release {sys.argv[2]!r}"
+          print("Image-Version OK:", ver)
+          PY
+
+          # SD-Karte: Manifest neu erzeugen und zippen (Inhalt direkt in der Wurzel)
+          python3 buildSD.py
+          cp sdcard/files.txt "$OUT/files.txt"
+          (cd sdcard && zip -qr -X "../$OUT/sdcard.zip" . -x '.DS_Store' '*/.DS_Store')
+
+          # Klassisches Flash-Paket mit Skripten (wie in build.yml)
+          cp "$OUT/furi_esp32.bin" pkg/
+          cp "$OUT/bootloader.bin" pkg/bootloader/
+          cp "$OUT/partition-table.bin" pkg/partition_table/
+          [ -f "$OUT/flash_args.txt" ] && cp "$OUT/flash_args.txt" pkg/
+          for f in flash_linux.sh flash_windows.bat; do
+            sed -e "s/__BOARD_NAME__/${BOARD}/g" -e "s/__CHIP__/${CHIP}/g" -e "s/__FLASH_SIZE__/${FLASH_SIZE}/g" \
+              "tools/$f" > "pkg/$f"
+          done
+          chmod +x pkg/flash_linux.sh
+          (cd pkg && zip -qr "../$OUT/firmware-${BOARD}-${VERSION}.zip" .)
+          ls -lh "$OUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-firmware
+          path: release_out/
+          retention-days: 7
+
+  app:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            asset: PortStudio-linux-x86_64
+          - os: windows-latest
+            asset: PortStudio-windows-x86_64.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop_app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Abhängigkeiten
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+      - name: Tests
+        if: runner.os == 'Linux'
+        run: python -m pytest -q
+      - name: Bauen
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name PortStudio \
+            --paths . --collect-data esptool --collect-submodules esptool \
+            --hidden-import portstudio.cli packaging/run_portstudio.py
+          mkdir -p ../app_out
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp dist/PortStudio.exe "../app_out/${{ matrix.asset }}"
+          else
+            cp dist/PortStudio "../app_out/${{ matrix.asset }}"
+            cp packaging/99-portstudio.rules ../app_out/
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-app-${{ runner.os }}
+          path: app_out/
+          retention-days: 7
+
+  publish:
+    needs: [meta, firmware, app]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: GitHub-Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          PRE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          ls -lh dist
+          cat > notes.md <<EOF
+          Firmware **${VERSION}** für LilyGo T-Embed CC1101 (${BOARD}).
+
+          **Installieren:** ESP32 Port Studio starten (\`PortStudio-…\` unten), Gerät per USB anschließen,
+          *Firmware → Update über USB*. Neues Gerät oder altes Layout: *Komplett flashen*.
+
+          - \`furi_esp32.bin\`, \`bootloader.bin\`, \`partition-table.bin\` – Images (0x10000 / 0x0 / 0x8000)
+          - \`sdcard.zip\` – Inhalt der SD-Karte inkl. Apps (in der App: *SD-Karte* bzw. *Apps*)
+          - \`firmware-${BOARD}-${VERSION}.zip\` – Images + Flash-Skripte für esptool
+          EOF
+          sed -i 's/^          //' notes.md
+          FLAGS=""
+          [ "$PRE" = "true" ] && FLAGS="--prerelease"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Firmware ${VERSION}" --notes-file notes.md $FLAGS
+          fi

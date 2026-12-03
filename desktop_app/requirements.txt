@@ -1,0 +1,4 @@
+PySide6-Essentials>=6.6
+protobuf>=7.35
+pyserial>=3.5
+esptool>=5.0
