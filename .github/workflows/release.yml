@@ -217,7 +217,7 @@ jobs:
               cd build/macos/Build/Products/Release
               ditto -c -k --keepParent "ESP32 Port Studio.app" "$GITHUB_WORKSPACE/app_out/PortStudio-macos.zip" ;;
           esac
-          ls -l ../app_out
+          ls -l "$GITHUB_WORKSPACE/app_out"
       - uses: actions/upload-artifact@v7
         with:
           name: release-app-${{ matrix.platform }}
