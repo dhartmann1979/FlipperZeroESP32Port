@@ -59,6 +59,8 @@ class AppController extends ChangeNotifier {
   bool appsLoading = false;
 
   Timer? _poll;
+  DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _restartingStream = false;
 
   N8Look get look => N8Look(presetByKey(settings.preset),
       n8Fonts.firstWhere((f) => f.key == settings.font, orElse: () => n8Fonts.first),
@@ -150,6 +152,7 @@ class AppController extends ChangeNotifier {
 
   // ── Verbindung ────────────────────────────────────────────────────
   void _tick() {
+    _streamWatchdog();
     if (device != null || connecting || holdConnection || !settings.autoconnect) return;
     if (settings.manualPort.isNotEmpty || findPorts().isNotEmpty) connect(quiet: true);
   }
@@ -248,17 +251,36 @@ class AppController extends ChangeNotifier {
   Future<void> startStream() async {
     if (streaming || device == null) return;
     streaming = true;
+    _lastFrame = DateTime.now();
     notifyListeners();
     final ok = await deviceJob('Live-Bild', (d, j) async {
-      await d.screenStart((f) {
-        if (!listEquals(frame.value, f)) frame.value = f; // gleiches Bild nicht neu zeichnen
-      });
+      await d.screenStart(_onFrame);
       return true;
     }, quiet: true);
     if (ok != true) {
       streaming = false;
       notifyListeners();
     }
+  }
+
+  void _onFrame(Uint8List f) {
+    _lastFrame = DateTime.now();
+    if (!listEquals(frame.value, f)) frame.value = f; // gleiches Bild nicht neu zeichnen
+  }
+
+  /// Kommt länger kein Bild, Stream neu anfordern. Die Firmware baut die RPC-Sitzung nach einem Fehler neu auf,
+  /// dann läuft der Stream dort nicht mehr. Bei unverändertem Bild schickt sie nichts – ein erneutes Starten ist
+  /// harmlos (ALREADY_STARTED).
+  void _streamWatchdog() {
+    if (!streaming || device == null || _restartingStream || job != null) return;
+    if (DateTime.now().difference(_lastFrame) < const Duration(seconds: 6)) return;
+    _restartingStream = true;
+    _lastFrame = DateTime.now();
+    run('Live-Bild', (j) async {
+      final d = device;
+      if (d != null && streaming) await d.screenStart(_onFrame);
+    }, quiet: true, showError: false)
+        .whenComplete(() => _restartingStream = false);
   }
 
   Future<void> stopStream() async {
