@@ -308,6 +308,10 @@ static void rpc_system_storage_list_process(const PB_Main* request, void* contex
                 list->file[i].size = fileinfo.size;
                 list->file[i].data = NULL;
                 list->file[i].name = name;
+                /* md5sum is a fixed char array that survives pb_release of the
+                 * previous chunk: clear it, or directories and unreadable files
+                 * inherit the checksum of whatever sat in this slot before. */
+                list->file[i].md5sum[0] = '\0';
 
                 if(include_md5 && !file_info_is_dir(&fileinfo)) {
                     furi_string_printf(md5_path, "%s/%s", list_request->path, name); //-V576

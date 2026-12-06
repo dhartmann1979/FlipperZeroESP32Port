@@ -8,6 +8,7 @@
 
 #include "furi_hal_version.h"
 #include "furi_hal_bt.h"
+#include "furi_hal_crash_record.h"
 #include "boards/board.h"
 
 #include <toolbox/fw_version.h>
@@ -28,6 +29,8 @@ static const char* s_ota_supported = "false";
 static char s_ota_build[40] = "";
 
 void furi_hal_info_init(void) {
+    furi_hal_crash_record_init();
+
     const esp_partition_t* running = esp_ota_get_running_partition();
     if(running) {
         strncpy(s_ota_partition, running->label, sizeof(s_ota_partition) - 1);
@@ -140,6 +143,16 @@ void furi_hal_info_get(PropertyValueCallback out, char sep, void* context) {
     property_value_out(&property_context, NULL, 3, "firmware", "esp32", "partition", s_ota_partition);
     /* OTA moeglich = inaktiver ota_x-Slot vorhanden (Dual-OTA-Layout). */
     property_value_out(&property_context, NULL, 3, "firmware", "esp32", "ota", s_ota_supported);
+    /* Grund des letzten Neustarts + ggf. Absturzinfo (furi_hal_crash_record):
+     * die USJ-Konsole ist waehrend der qFlipper-Bridge tot, ohne das sieht
+     * man einen Absturz nur als "Geraet startet neu". */
+    property_value_out(
+        &property_context, NULL, 3, "firmware", "esp32", "reset_reason",
+        furi_hal_crash_record_reset_reason());
+    if(furi_hal_crash_record_was_crash()) {
+        property_value_out(
+            &property_context, NULL, 3, "firmware", "esp32", "crash", furi_hal_crash_record_text());
+    }
 
     /* Radio/BLE information */
     property_value_out(&property_context, NULL, 2, "radio", "alive", "true");

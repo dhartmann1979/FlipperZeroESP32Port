@@ -273,14 +273,18 @@ static int32_t rpc_session_worker(void* context) {
             RpcHandler* handler =
                 RpcHandlerDict_get(session->handlers, session->decoded_message->which_content);
 
-            ESP_LOGI(TAG, "Decoded msg: cmd_id=%lu which=%lu has_next=%d",
+            /* Debug level only: at INFO every RPC message (hundreds per file
+             * transfer) was formatted and pushed to the USB-Serial-JTAG console,
+             * which is not even reachable while the qFlipper composite owns the
+             * PHY — pure overhead in the hottest path. */
+            ESP_LOGD(TAG, "Decoded msg: cmd_id=%lu which=%lu has_next=%d",
                 (unsigned long)session->decoded_message->command_id,
                 (unsigned long)session->decoded_message->which_content,
                 session->decoded_message->has_next);
 
             const bool owner_allowed = rpc_owner_is_allowed(session->owner);
             if(handler && handler->message_handler && owner_allowed) {
-                ESP_LOGI(TAG, "Handler found, executing...");
+                ESP_LOGD(TAG, "Handler found, executing...");
                 furi_check(furi_mutex_acquire(rpc->busy_mutex, FuriWaitForever) == FuriStatusOk);
                 handler->message_handler(session->decoded_message, handler->context);
                 furi_check(furi_mutex_release(rpc->busy_mutex) == FuriStatusOk);
@@ -401,8 +405,11 @@ RpcSession* rpc_session_open(Rpc* rpc, RpcOwner owner) {
     rpc_add_handler(session, PB_Main_stop_session_tag, &rpc_handler);
 
     /* 6 KB: devinfo/property-get formatiert ~50 Keys ueber FuriString/vsnprintf;
-     * mit 4 KB lief der Worker beim ESP32-Port-Zusatz knapp an den Canary. */
-    session->thread = furi_thread_alloc_ex("RpcSessionWorker", 6144, rpc_session_worker, session);
+     * mit 4 KB lief der Worker beim ESP32-Port-Zusatz knapp an den Canary.
+     * 8 KB: storage_list mit include_md5 (Port Studio) geht pro Datei durch
+     * FatFS + SD-Treiber + mbedTLS-MD5 — der Stack liegt im PSRAM, kostet also
+     * kein internes RAM. */
+    session->thread = furi_thread_alloc_ex("RpcSessionWorker", 8192, rpc_session_worker, session);
 
     furi_thread_set_state_context(session->thread, session);
     furi_thread_set_state_callback(session->thread, rpc_session_thread_state_callback);

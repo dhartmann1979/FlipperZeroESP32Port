@@ -211,11 +211,11 @@ List<List<bool>>? decodeIcon(List<int> raw, {int w = 10, int h = 10}) {
 Future<List<AppInfo>> installedApps(Device dev, {bool withMd5 = false}) async {
   final out = <AppInfo>[];
   try {
-    await for (final (dir, _, files) in dev.walk(pp.join(sdRoot, appsDir))) {
-      final md5s = withMd5 ? {for (final e in await dev.list(dir, md5: true)) e.name: e.md5} : <String, String>{};
+    // Ein Listing pro Ordner (mit MD5 nur auf Wunsch – das rechnet das Gerät für jede Datei aus).
+    await for (final (dir, _, files) in dev.walk(pp.join(sdRoot, appsDir), md5: withMd5)) {
       for (final f in files.where((f) => f.name.endsWith('.fap'))) {
         out.add(AppInfo(pp.relative(pp.join(dir, f.name), from: sdRoot), pp.basenameWithoutExtension(f.name),
-            size: f.size, md5: md5s[f.name] ?? ''));
+            size: f.size, md5: f.md5));
       }
     }
   } catch (_) {

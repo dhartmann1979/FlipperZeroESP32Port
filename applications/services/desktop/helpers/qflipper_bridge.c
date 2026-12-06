@@ -57,12 +57,18 @@
  * the host to slip a byte into the FIFO that we'd then drop. */
 #define USB_RPC_RX_CHUNK_SIZE 2048
 
+/* While a host is attached, the loop also wakes up this often and polls the
+ * CDC RX FIFO. RX events are coalesced (see usb_rpc_cdc_rx) and the queue is
+ * bounded, so this is the safety net that guarantees no request ever sits in
+ * the TinyUSB FIFO unanswered because its wake-up event got lost. */
+#define USB_RPC_RX_POLL_MS 50
+
 /* Internal events */
 typedef enum {
     UsbRpcEventConnected,    /* DTR went high */
     UsbRpcEventDisconnected, /* DTR went low or USB disconnect */
     UsbRpcEventRxAvailable,  /* CDC RX bytes ready */
-    UsbRpcEventTxComplete,   /* CDC TX done */
+    UsbRpcEventSessionReset, /* RPC session asked to close (stop_session / decode error) */
     UsbRpcEventExit,         /* stop() requested — leave the loop */
 } UsbRpcEvent;
 
@@ -78,6 +84,7 @@ typedef struct {
     bool rpc_mode;        /* false = CLI handshake, true = piping protobuf */
     bool auto_off_armed;  /* host was connected and dropped DTR — grace period running */
     bool exiting; /* stop() requested — bail out of any blocking loop */
+    bool rx_pending; /* an RxAvailable event is already queued (coalescing) */
 
     /* CLI handshake line buffer (qFlipper sends "start_rpc_session\r") */
     char cli_buf[64];
@@ -101,16 +108,22 @@ static void* s_auto_off_ctx = NULL;
  * via the message queue and return quickly.
  * ───────────────────────────────────────────────────────────────────── */
 
-static void usb_rpc_post_event(UsbRpcSrv* srv, UsbRpcEvent ev) {
-    furi_message_queue_put(srv->event_q, &ev, 0);
+static bool usb_rpc_post_event(UsbRpcSrv* srv, UsbRpcEvent ev) {
+    return furi_message_queue_put(srv->event_q, &ev, 0) == FuriStatusOk;
 }
 
-static void usb_rpc_cdc_tx_done(void* ctx) {
-    usb_rpc_post_event(ctx, UsbRpcEventTxComplete);
-}
-
+/* Every USB OUT packet fires this. Without coalescing a fast host (file upload,
+ * input events while the screen streams) floods the 16-entry queue, and a
+ * dropped Connected/Disconnected event desynchronises the bridge. One pending
+ * RxAvailable is enough: the handler drains the whole FIFO. */
 static void usb_rpc_cdc_rx(void* ctx) {
-    usb_rpc_post_event(ctx, UsbRpcEventRxAvailable);
+    UsbRpcSrv* srv = ctx;
+    if(!__atomic_exchange_n(&srv->rx_pending, true, __ATOMIC_ACQ_REL)) {
+        if(!usb_rpc_post_event(srv, UsbRpcEventRxAvailable)) {
+            /* Queue full: the periodic RX poll picks the data up. */
+            __atomic_store_n(&srv->rx_pending, false, __ATOMIC_RELEASE);
+        }
+    }
 }
 
 static void usb_rpc_cdc_state(void* ctx, CdcState state) {
@@ -130,8 +143,11 @@ static void usb_rpc_cdc_ctrl_line(void* ctx, CdcCtrlLine ctrl) {
     }
 }
 
+/* No TX-complete callback: furi_hal_cdc_send() is blocking and the bridge has
+ * nothing to do on TX completion. Posting an event per sent chunk (screen
+ * frames at up to 30 fps) only filled the queue and pushed out RX/DTR events. */
 static CdcCallbacks usb_rpc_cdc_callbacks = {
-    .tx_ep_callback = usb_rpc_cdc_tx_done,
+    .tx_ep_callback = NULL,
     .rx_ep_callback = usb_rpc_cdc_rx,
     .state_callback = usb_rpc_cdc_state,
     .ctrl_line_callback = usb_rpc_cdc_ctrl_line,
@@ -158,6 +174,19 @@ static void usb_rpc_send_bytes(void* ctx, uint8_t* bytes, size_t len) {
  * Session lifecycle
  * ───────────────────────────────────────────────────────────────────── */
 
+/* Called by the RPC worker (with the session's callback mutex held) after a
+ * stop_session request or a protobuf decode error. RPC API calls are not
+ * allowed here, so just hand it to the bridge thread. Before this callback
+ * existed a single decode error left the session as a zombie that silently
+ * swallowed every following request until the cable was re-plugged. */
+static void usb_rpc_session_closed(void* ctx) {
+    UsbRpcSrv* srv = ctx;
+    UsbRpcEvent ev = UsbRpcEventSessionReset;
+    if(furi_message_queue_put(srv->event_q, &ev, furi_ms_to_ticks(100)) != FuriStatusOk) {
+        FURI_LOG_W(TAG, "session reset event lost");
+    }
+}
+
 static void usb_rpc_session_open(UsbRpcSrv* srv) {
     if(srv->session_open) return;
 
@@ -168,6 +197,7 @@ static void usb_rpc_session_open(UsbRpcSrv* srv) {
     }
     rpc_session_set_context(srv->session, srv);
     rpc_session_set_send_bytes_callback(srv->session, usb_rpc_send_bytes);
+    rpc_session_set_close_callback(srv->session, usb_rpc_session_closed);
     srv->session_open = true;
     FURI_LOG_I(TAG, "RPC session opened");
 }
@@ -289,11 +319,27 @@ static void qflipper_bridge_run(UsbRpcSrv* srv) {
     while(true) {
         /* While the host is gone after a session, wait with a timeout: if nothing
          * happens within the grace period, ask the desktop to leave qFlipper mode. */
-        uint32_t wait = srv->auto_off_armed ? furi_ms_to_ticks(QFLIPPER_BRIDGE_AUTO_OFF_MS) :
-                                              FuriWaitForever;
+        uint32_t wait = FuriWaitForever;
+        uint32_t auto_off_deadline = 0;
+        if(srv->connected) {
+            wait = furi_ms_to_ticks(USB_RPC_RX_POLL_MS);
+        } else if(srv->auto_off_armed) {
+            wait = furi_ms_to_ticks(QFLIPPER_BRIDGE_AUTO_OFF_MS);
+            auto_off_deadline = 1;
+        }
         FuriStatus st = furi_message_queue_get(srv->event_q, &ev, wait);
         if(st == FuriStatusErrorTimeout) {
-            if(srv->auto_off_armed && !srv->connected && !qflipper_bridge_is_exiting(srv)) {
+            if(srv->connected && !qflipper_bridge_is_exiting(srv)) {
+                /* Periodic RX poll (see USB_RPC_RX_POLL_MS). */
+                if(srv->rpc_mode) {
+                    usb_rpc_drain_rx(srv);
+                } else {
+                    qflipper_cli_rx(srv);
+                }
+                continue;
+            }
+            if(auto_off_deadline && srv->auto_off_armed && !srv->connected &&
+               !qflipper_bridge_is_exiting(srv)) {
                 srv->auto_off_armed = false;
                 FURI_LOG_I(TAG, "host gone for %u ms — leaving qFlipper mode", (unsigned)QFLIPPER_BRIDGE_AUTO_OFF_MS);
                 if(s_auto_off_cb) s_auto_off_cb(s_auto_off_ctx);
@@ -329,6 +375,8 @@ static void qflipper_bridge_run(UsbRpcSrv* srv) {
             break;
 
         case UsbRpcEventRxAvailable:
+            /* Clear before draining: data arriving while we drain re-arms it. */
+            __atomic_store_n(&srv->rx_pending, false, __ATOMIC_RELEASE);
             if(srv->rpc_mode) {
                 usb_rpc_drain_rx(srv);
             } else {
@@ -336,7 +384,14 @@ static void qflipper_bridge_run(UsbRpcSrv* srv) {
             }
             break;
 
-        case UsbRpcEventTxComplete:
+        case UsbRpcEventSessionReset:
+            /* stop_session or decode error: start over with a fresh session so
+             * the host can keep talking (qFlipper/Port Studio just continue). */
+            if(srv->session_open) {
+                FURI_LOG_W(TAG, "RPC session closed by RPC layer — reopening");
+                usb_rpc_session_close(srv);
+                if(srv->connected && srv->rpc_mode) usb_rpc_session_open(srv);
+            }
             break;
         }
     }
@@ -460,6 +515,7 @@ static bool qflipper_bridge_start_locked(void) {
     srv->rpc_mode = false;
     srv->auto_off_armed = false;
     srv->exiting = false;
+    srv->rx_pending = false;
     srv->cli_len = 0;
 
     srv->rpc = furi_record_open(RECORD_RPC);

@@ -2,6 +2,10 @@
 #   sudo cp 99-portstudio.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
 # Alternativ: Benutzer in die Gruppe "dialout" (bzw. "uucp" auf Arch) aufnehmen und neu anmelden.
 # ESP32-S3 USB-Serial/JTAG (Konsole, esptool)
-SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", MODE="0666", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
 # RPC-Bridge der Firmware (Flipper-kompatible IDs)
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0666", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+# ModemManager fernhalten: 0483:5740 sieht für ihn wie ein Modem aus. Er öffnet den Port dann selbst,
+# schickt AT-Befehle in die Bridge und hält ihn belegt – die App bekommt keine RPC-Sitzung.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ENV{ID_MM_DEVICE_IGNORE}="1"

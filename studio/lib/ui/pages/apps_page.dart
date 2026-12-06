@@ -200,7 +200,7 @@ class _AppsPageState extends State<AppsPage> {
                   },
                 ),
                 N8Button('Eigene .fap installieren', icon: Icons.add_box_outlined, onPressed: connected ? _installLocal : null),
-                N8Button('', icon: Icons.refresh, small: true, onPressed: connected ? c.refreshInstalled : null),
+                N8Button('', icon: Icons.refresh, small: true, onPressed: connected ? () => c.refreshInstalled(md5: true) : null),
               ]),
               if (!connected) ...[const SizedBox(height: 10), const Hint('Zum Installieren den T-Embed verbinden.')],
             ],

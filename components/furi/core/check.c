@@ -3,6 +3,7 @@
 
 #include <furi_hal_power.h>
 #include <furi_hal_rtc.h>
+#include <furi_hal_crash_record.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +61,8 @@ FURI_NORETURN void __furi_crash_implementation(const char* message) {
     } else if(message == (const char*)__FURI_CHECK_MESSAGE_FLAG) {
         message = "furi_check failed";
     }
+
+    furi_hal_crash_record_message(message, isr ? "ISR" : pcTaskGetName(NULL));
 
     furi_log_puts("\r\n\033[0;31m[CRASH]");
     __furi_print_name(isr);

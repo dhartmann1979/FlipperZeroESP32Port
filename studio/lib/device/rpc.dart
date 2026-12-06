@@ -81,9 +81,16 @@ Uint8List frame(Main msg) {
     ..setAll(len.length, data);
 }
 
+/// Größte Nachricht, die die Firmware schickt, liegt bei gut 1 KB (Bildschirm, 512-Byte-Dateiblöcke).
+/// Alles deutlich darüber ist Müll im Datenstrom (z. B. Konsolentext) und wird übersprungen.
+const maxFrameLength = 64 * 1024;
+
 class FrameDecoder {
   final _buf = BytesBuilder(copy: false);
   Uint8List _pending = Uint8List(0);
+
+  /// Anzahl verworfener Bytes/Nachrichten (Diagnose).
+  int skippedBytes = 0, badFrames = 0;
 
   List<Main> feed(List<int> data) {
     if (_pending.isNotEmpty) _buf.add(_pending);
@@ -91,12 +98,29 @@ class FrameDecoder {
     var bytes = _buf.takeBytes();
     final out = <Main>[];
     var pos = 0;
-    while (true) {
-      final v = decodeVarint(bytes, pos);
+    while (pos < bytes.length) {
+      (int, int)? v;
+      try {
+        v = decodeVarint(bytes, pos);
+      } on FormatException {
+        v = (maxFrameLength + 1, 1);
+      }
       if (v == null) break;
       final (len, n) = v;
+      if (len > maxFrameLength) {
+        // Kein gültiger Längenpräfix: ein Byte weiter neu aufsetzen statt für immer festzuhängen.
+        pos++;
+        skippedBytes++;
+        continue;
+      }
       if (bytes.length - pos - n < len) break;
-      out.add(Main.fromBuffer(Uint8List.sublistView(bytes, pos + n, pos + n + len)));
+      try {
+        out.add(Main.fromBuffer(Uint8List.sublistView(bytes, pos + n, pos + n + len)));
+      } catch (_) {
+        // Kaputte Nachricht überspringen; vorher blieb der Decoder an ihr hängen und jede
+        // weitere Antwort (auch das Live-Bild) ging verloren.
+        badFrames++;
+      }
       pos += n + len;
     }
     _pending = pos == 0 ? bytes : Uint8List.fromList(Uint8List.sublistView(bytes, pos));
@@ -139,7 +163,11 @@ class RpcClient {
       if (p != null) {
         p.push(m);
       } else {
-        onUnsolicited?.call(m);
+        try {
+          onUnsolicited?.call(m);
+        } catch (_) {
+          // Ein Fehler im Bild-Callback darf den Empfang nicht abbrechen.
+        }
       }
     }
   }

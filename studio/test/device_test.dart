@@ -30,6 +30,21 @@ void main() {
     expect(out[2].systemPingRequest.data.length, 300);
   });
 
+  test('Decoder übersteht Müll und kaputte Nachrichten', () {
+    final dec = FrameDecoder();
+    final good1 = frame(Main(commandId: 7, systemPingRequest: PingRequest(data: [1, 2, 3])));
+    final good2 = frame(Main(commandId: 8, systemPingRequest: PingRequest(data: [4])));
+    // Ein Rahmen mit kaputtem Inhalt, dann gültige Nachrichten: der Decoder muss weiterlaufen.
+    final broken = [3, 0x0A, 0xFF, 0xFF];
+    final out = dec.feed([...broken, ...good1, ...good2]);
+    expect(out.map((m) => m.commandId), [7, 8]);
+    expect(dec.badFrames, 1);
+    // Unsinnige Länge (> 64 KB) wird byteweise übersprungen statt ewig auf Daten zu warten.
+    final dec2 = FrameDecoder();
+    expect(dec2.feed([0x80, 0x80, 0x80, 0x80, 0x01]), isEmpty);
+    expect(dec2.skippedBytes, greaterThan(0));
+  });
+
   final skip = Emulator.python() == null ? 'Python-Emulator nicht verfügbar' : null;
 
   group('gegen Emulator', () {

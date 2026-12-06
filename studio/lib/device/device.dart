@@ -73,6 +73,10 @@ class Device {
   String get board => _info['firmware_esp32_board'] ?? '';
   bool get hasOta => ['1', 'yes', 'true'].contains(_info['firmware_esp32_ota']);
 
+  /// Grund des letzten Neustarts (ab Firmware 2.0.1-dh2) und ggf. Absturzinfo.
+  String get resetReason => _info['firmware_esp32_reset_reason'] ?? '';
+  String get lastCrash => _info['firmware_esp32_crash'] ?? '';
+
   void reboot([String mode = 'os']) {
     final rm = switch (mode) {
       'dfu' => sys.RebootRequest_RebootMode.DFU, // ROM-Download-Modus → Flashen
@@ -192,12 +196,12 @@ class Device {
     return true;
   }
 
-  Stream<(String dir, List<Entry> dirs, List<Entry> files)> walk(String path) async* {
-    final entries = await list(path);
+  Stream<(String dir, List<Entry> dirs, List<Entry> files)> walk(String path, {bool md5 = false}) async* {
+    final entries = await list(path, md5: md5);
     final dirs = entries.where((e) => e.isDir).toList();
     yield (path, dirs, entries.where((e) => !e.isDir).toList());
     for (final d in dirs) {
-      yield* walk(pp.join(path, d.name));
+      yield* walk(pp.join(path, d.name), md5: md5);
     }
   }
 
@@ -240,7 +244,18 @@ class Device {
     rpc.onUnsolicited = (m) {
       if (m.whichContent() == Main_Content.guiScreenFrame) onFrame(Uint8List.fromList(m.guiScreenFrame.data));
     };
-    await rpc.call((m) => m.guiStartScreenStreamRequest = gui.StartScreenStreamRequest(), what: 'Bildschirm');
+    try {
+      await rpc.call((m) => m.guiStartScreenStreamRequest = gui.StartScreenStreamRequest(), what: 'Bildschirm');
+    } on RpcError catch (e) {
+      // Läuft schon (z. B. nach einem Neuaufbau der Sitzung) – die Bilder kommen trotzdem.
+      if (e.status != CommandStatus.ERROR_VIRTUAL_DISPLAY_ALREADY_STARTED) {
+        rpc.onUnsolicited = null;
+        rethrow;
+      }
+    } catch (_) {
+      rpc.onUnsolicited = null;
+      rethrow;
+    }
   }
 
   Future<void> screenStop() async {

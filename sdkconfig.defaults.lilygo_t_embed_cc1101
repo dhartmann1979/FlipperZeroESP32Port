@@ -22,3 +22,8 @@ CONFIG_FURI_HAL_REBOOT_COMBO=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_ota_16mb.csv"
 CONFIG_PARTITION_TABLE_FILENAME="partitions_ota_16mb.csv"
+
+# qFlipper/Port-Studio bridge: a screen frame is ~1.04 KB on the wire. With the
+# default 512-byte CDC TX ring every frame needed several blocking flush rounds
+# (and RPC replies waited behind them); 2 KB takes a whole frame at once.
+CONFIG_TINYUSB_CDC_TX_BUFSIZE=2048

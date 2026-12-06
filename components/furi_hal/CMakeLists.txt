@@ -52,6 +52,7 @@ set(FURI_HAL_SRCS
     "furi_hal_crypto.c"
     "furi_hal_flash.c"
     "furi_hal_info.c"
+    "furi_hal_crash_record.c"
     "furi_hal_region.c"
     "furi_hal_version.c"
     "furi_hal_gpio.c"
@@ -110,7 +111,7 @@ set(FURI_HAL_REQUIRES
     furi toolbox input driver esp_lcd fatfs sdmmc datetime
     ble_hid ble_serial ble_profile furi_ble flipper_protobuf
     esp_adc esp_driver_rmt esp_driver_i2s nvs_flash mbedtls efuse esp_hw_support
-    app_update esp_partition esp_app_format
+    app_update esp_partition esp_app_format esp_system
 )
 
 # HID backend: TinyUSB on SoCs with USB-OTG, stub elsewhere.
@@ -148,3 +149,6 @@ target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wno-error=implicit-function-declaration
     -Wno-error=builtin-declaration-mismatch
 )
+
+# Crash record (furi_hal_crash_record.c): hook every panic before IDF reboots.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")

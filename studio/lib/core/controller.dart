@@ -8,6 +8,7 @@ import '../content/sd_content.dart';
 import '../device/channel.dart';
 import '../device/device.dart';
 import '../device/ports.dart';
+import '../device/rpc.dart';
 import '../firmware/esp_flasher.dart';
 import '../firmware/image.dart';
 import '../firmware/releases.dart';
@@ -158,8 +159,9 @@ class AppController extends ChangeNotifier {
     connecting = true;
     connectStatus = 'Suche Gerät …';
     notifyListeners();
+    RpcClient? rpc;
     try {
-      final rpc = settings.manualPort.isNotEmpty
+      rpc = settings.manualPort.isNotEmpty
           ? await openRpc(settings.manualPort)
           : await connectDevice(wake: settings.wake, status: (s) {
               connectStatus = s;
@@ -169,12 +171,23 @@ class AppController extends ChangeNotifier {
       await dev.deviceInfo();
       rpc.onClosed = (reason) => _lost(dev, reason);
       device = dev;
+      rpc = null; // gehört jetzt dem Gerät
       connectStatus = '';
       info('Verbunden: Firmware ${dev.firmwareVersion} (${dev.board})');
+      if (dev.lastCrash.isNotEmpty) {
+        say('Das Gerät ist vor dem letzten Start abgestürzt (${dev.resetReason}): ${dev.lastCrash}', error: true);
+      } else if (dev.resetReason.isNotEmpty) {
+        info('Letzter Neustart des Geräts: ${dev.resetReason}');
+      }
+      // Live-Bild zuerst: die Aufträge laufen nacheinander, und die App-Liste kann bei vielen Apps dauern.
+      if (settings.autostream) unawaited(startStream());
       unawaited(refreshStatus());
       unawaited(refreshInstalled());
-      if (settings.autostream) unawaited(startStream());
     } catch (e) {
+      // Halb aufgebaute Verbindung schließen. Sonst blieb der Port offen, der nächste Versuch öffnete ihn
+      // ein zweites Mal und beide Leser teilten sich die Bytes – danach kam weder Antwort noch Bild an.
+      final r = rpc;
+      if (r != null) unawaited(r.close(sendStop: false).catchError((_) {}));
       connectStatus = '$e';
       if (!quiet) say('$e', error: true);
     } finally {
@@ -237,7 +250,9 @@ class AppController extends ChangeNotifier {
     streaming = true;
     notifyListeners();
     final ok = await deviceJob('Live-Bild', (d, j) async {
-      await d.screenStart((f) => frame.value = f);
+      await d.screenStart((f) {
+        if (!listEquals(frame.value, f)) frame.value = f; // gleiches Bild nicht neu zeichnen
+      });
       return true;
     }, quiet: true);
     if (ok != true) {
@@ -310,8 +325,10 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshInstalled() async {
-    final l = await deviceJob('Installierte Apps', (d, j) => installedApps(d, withMd5: true), quiet: true);
+  /// [md5]: Prüfsummen vom Gerät rechnen lassen (genau, aber bei vielen Apps langsam). Ohne wird über die
+  /// Dateigröße verglichen.
+  Future<void> refreshInstalled({bool md5 = false}) async {
+    final l = await deviceJob('Installierte Apps', (d, j) => installedApps(d, withMd5: md5), quiet: true);
     if (l != null) {
       installed = l;
       notifyListeners();

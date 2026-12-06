@@ -72,6 +72,19 @@ typedef struct {
     PB_Main* transmit_frame;
     FuriThread* transmit_thread;
 
+    /* Screen stream double buffer. The GUI thread (canvas commit) writes the
+     * newest frame into pending_frame under frame_mutex; the worker copies it
+     * into transmit_frame and encodes from there. Before, the GUI memcpy'd
+     * straight into the buffer the worker was encoding (torn frames), and on
+     * the dual-core S3 both really run at the same time. */
+    FuriMutex* frame_mutex;
+    uint8_t* pending_frame;
+    CanvasOrientation pending_orientation;
+    bool frame_pending;
+    uint8_t* last_sent_frame;
+    bool last_sent_valid;
+    PB_Gui_ScreenOrientation last_sent_orientation;
+
     bool virtual_display_not_empty;
     bool is_streaming;
 
@@ -97,44 +110,124 @@ static void rpc_system_gui_screen_stream_frame_callback(
     furi_assert(context);
 
     RpcGuiSystem* rpc_gui = (RpcGuiSystem*)context;
-    uint8_t* buffer = rpc_gui->transmit_frame->content.gui_screen_frame.data->bytes;
+    const size_t frame_size = rpc_gui->transmit_frame->content.gui_screen_frame.data->size;
 
-    furi_assert(size == rpc_gui->transmit_frame->content.gui_screen_frame.data->size);
+    /* Never crash the GUI thread over a size mismatch (was furi_assert). */
+    if(size != frame_size) return;
+    if(orientation >= COUNT_OF(rpc_system_gui_screen_orientation_map)) return;
 
-    memcpy(buffer, data, size);
-    rpc_gui->transmit_frame->content.gui_screen_frame.orientation =
-        rpc_system_gui_screen_orientation_map[orientation];
+    /* The worker holds the mutex only for one 1 KB memcpy; if it is busy we
+     * simply skip this frame — the next commit brings a newer one anyway. */
+    if(furi_mutex_acquire(rpc_gui->frame_mutex, 0) != FuriStatusOk) return;
+    memcpy(rpc_gui->pending_frame, data, size);
+    rpc_gui->pending_orientation = orientation;
+    rpc_gui->frame_pending = true;
+    furi_mutex_release(rpc_gui->frame_mutex);
 
     furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagTransmit);
 }
+
+/* At most ~30 frames per second over USB/BLE. The GUI can commit much faster
+ * (animations, scrolling); every frame is ~1 KB plus framing, and an unbounded
+ * stream starved the RPC replies sharing the same CDC pipe. */
+#define RPC_GUI_MIN_FRAME_INTERVAL_MS 33
 
 static int32_t rpc_system_gui_screen_stream_frame_transmit_thread(void* context) {
     furi_assert(context);
 
     RpcGuiSystem* rpc_gui = (RpcGuiSystem*)context;
 
+    PB_Gui_ScreenFrame* screen = &rpc_gui->transmit_frame->content.gui_screen_frame;
+    const size_t frame_size = screen->data->size;
     uint32_t transmit_time = 0;
     while(true) {
         uint32_t flags =
             furi_thread_flags_wait(RpcGuiWorkerFlagAny, FuriFlagWaitAny, FuriWaitForever);
 
-        if(flags & RpcGuiWorkerFlagTransmit) {
-            transmit_time = furi_get_tick();
-            rpc_send(rpc_gui->session, rpc_gui->transmit_frame);
-            transmit_time = furi_get_tick() - transmit_time;
-
-            // Guaranteed bandwidth reserve
-            uint32_t extra_delay = transmit_time / 20;
-            if(extra_delay > 500) extra_delay = 500;
-            if(extra_delay) furi_delay_tick(extra_delay);
-        }
-
         if(flags & RpcGuiWorkerFlagExit) {
             break;
+        }
+
+        if(flags & RpcGuiWorkerFlagTransmit) {
+            bool have_frame = false;
+            furi_mutex_acquire(rpc_gui->frame_mutex, FuriWaitForever);
+            if(rpc_gui->frame_pending) {
+                memcpy(screen->data->bytes, rpc_gui->pending_frame, frame_size);
+                screen->orientation =
+                    rpc_system_gui_screen_orientation_map[rpc_gui->pending_orientation];
+                rpc_gui->frame_pending = false;
+                have_frame = true;
+            }
+            furi_mutex_release(rpc_gui->frame_mutex);
+
+            /* The GUI re-commits identical frames (status bar ticks, idle
+             * redraws); the host already shows them, so don't resend. */
+            if(have_frame && rpc_gui->last_sent_valid &&
+               rpc_gui->last_sent_orientation == screen->orientation &&
+               memcmp(rpc_gui->last_sent_frame, screen->data->bytes, frame_size) == 0) {
+                have_frame = false;
+            }
+
+            if(have_frame) {
+                transmit_time = furi_get_tick();
+                rpc_send(rpc_gui->session, rpc_gui->transmit_frame);
+                transmit_time = furi_get_tick() - transmit_time;
+
+                memcpy(rpc_gui->last_sent_frame, screen->data->bytes, frame_size);
+                rpc_gui->last_sent_orientation = screen->orientation;
+                rpc_gui->last_sent_valid = true;
+
+                // Guaranteed bandwidth reserve + frame rate cap
+                uint32_t extra_delay = transmit_time / 20;
+                if(extra_delay > 500) extra_delay = 500;
+                const uint32_t min_interval = furi_ms_to_ticks(RPC_GUI_MIN_FRAME_INTERVAL_MS);
+                if(transmit_time + extra_delay < min_interval) {
+                    extra_delay = min_interval - transmit_time;
+                }
+                if(extra_delay) {
+                    /* Wake up early on exit so StopScreenStream never waits. */
+                    uint32_t exit_flags = furi_thread_flags_wait(
+                        RpcGuiWorkerFlagExit, FuriFlagWaitAny | FuriFlagNoClear, extra_delay);
+                    if(!(exit_flags & FuriFlagError) && (exit_flags & RpcGuiWorkerFlagExit)) {
+                        break;
+                    }
+                }
+                /* A frame committed during the delay is still pending: pick it
+                 * up without waiting for the next commit. */
+                if(rpc_gui->frame_pending) {
+                    furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread),
+                        RpcGuiWorkerFlagTransmit);
+                }
+            }
         }
     }
 
     return 0;
+}
+
+static void rpc_system_gui_screen_stream_stop(RpcGuiSystem* rpc_gui) {
+    if(!rpc_gui->is_streaming) return;
+    rpc_gui->is_streaming = false;
+    // Remove GUI framebuffer callback (after this no new frame can arrive)
+    gui_remove_framebuffer_callback(
+        rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, rpc_gui);
+    // Stop and release worker thread
+    furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
+    furi_thread_join(rpc_gui->transmit_thread);
+    furi_thread_free(rpc_gui->transmit_thread);
+    rpc_gui->transmit_thread = NULL;
+    // Release frame and buffers
+    pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
+    free(rpc_gui->transmit_frame);
+    rpc_gui->transmit_frame = NULL;
+    furi_mutex_free(rpc_gui->frame_mutex);
+    rpc_gui->frame_mutex = NULL;
+    free(rpc_gui->pending_frame);
+    rpc_gui->pending_frame = NULL;
+    free(rpc_gui->last_sent_frame);
+    rpc_gui->last_sent_frame = NULL;
+    rpc_gui->frame_pending = false;
+    rpc_gui->last_sent_valid = false;
 }
 
 static void rpc_system_gui_start_screen_stream_process(const PB_Main* request, void* context) {
@@ -162,9 +255,14 @@ static void rpc_system_gui_start_screen_stream_process(const PB_Main* request, v
         rpc_gui->transmit_frame->content.gui_screen_frame.data =
             malloc(PB_BYTES_ARRAY_T_ALLOCSIZE(framebuffer_size));
         rpc_gui->transmit_frame->content.gui_screen_frame.data->size = framebuffer_size;
+        rpc_gui->frame_mutex = furi_mutex_alloc(FuriMutexTypeNormal);
+        rpc_gui->pending_frame = malloc(framebuffer_size);
+        rpc_gui->last_sent_frame = malloc(framebuffer_size);
+        rpc_gui->frame_pending = false;
+        rpc_gui->last_sent_valid = false;
         // Transmission thread for async TX
         rpc_gui->transmit_thread = furi_thread_alloc_ex(
-            "GuiRpcWorker", 4096, rpc_system_gui_screen_stream_frame_transmit_thread, rpc_gui);
+            "GuiRpcWorker", 6144, rpc_system_gui_screen_stream_frame_transmit_thread, rpc_gui);
         furi_thread_start(rpc_gui->transmit_thread);
         // GUI framebuffer callback
         gui_add_framebuffer_callback(
@@ -182,20 +280,7 @@ static void rpc_system_gui_stop_screen_stream_process(const PB_Main* request, vo
     RpcSession* session = rpc_gui->session;
     furi_assert(session);
 
-    if(rpc_gui->is_streaming) {
-        rpc_gui->is_streaming = false;
-        // Remove GUI framebuffer callback
-        gui_remove_framebuffer_callback(
-            rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, context);
-        // Stop and release worker thread
-        furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
-        furi_thread_join(rpc_gui->transmit_thread);
-        furi_thread_free(rpc_gui->transmit_thread);
-        // Release frame
-        pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
-        free(rpc_gui->transmit_frame);
-        rpc_gui->transmit_frame = NULL;
-    }
+    rpc_system_gui_screen_stream_stop(rpc_gui);
 
     rpc_send_and_release_empty(session, request->command_id, PB_CommandStatus_OK);
 }
@@ -486,20 +571,7 @@ void rpc_system_gui_free(void* context) {
         view_port_free(rpc_gui->rpc_session_active_viewport);
     }
 
-    if(rpc_gui->is_streaming) {
-        rpc_gui->is_streaming = false;
-        // Remove GUI framebuffer callback
-        gui_remove_framebuffer_callback(
-            rpc_gui->gui, rpc_system_gui_screen_stream_frame_callback, context);
-        // Stop and release worker thread
-        furi_thread_flags_set(furi_thread_get_id(rpc_gui->transmit_thread), RpcGuiWorkerFlagExit);
-        furi_thread_join(rpc_gui->transmit_thread);
-        furi_thread_free(rpc_gui->transmit_thread);
-        // Release frame
-        pb_release(&PB_Main_msg, rpc_gui->transmit_frame);
-        free(rpc_gui->transmit_frame);
-        rpc_gui->transmit_frame = NULL;
-    }
+    rpc_system_gui_screen_stream_stop(rpc_gui);
     furi_record_close(RECORD_INPUT_EVENTS);
     furi_record_close(RECORD_GUI);
     free(rpc_gui);
