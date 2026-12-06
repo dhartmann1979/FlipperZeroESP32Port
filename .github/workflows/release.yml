@@ -228,6 +228,9 @@ jobs:
     needs: [meta, firmware, app]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v7
         with:
           pattern: release-*
@@ -254,6 +257,11 @@ jobs:
           - \`firmware-${BOARD}-${VERSION}.zip\` – Images + Flash-Skripte für esptool
           EOF
           sed -i 's/^          //' notes.md
+          # Änderungen dieser Version (falls vorhanden) anhängen
+          if [ -f "docs/releases/${VERSION}.md" ]; then
+            printf '\n' >> notes.md
+            cat "docs/releases/${VERSION}.md" >> notes.md
+          fi
           FLAGS=""
           [ "$PRE" = "true" ] && FLAGS="--prerelease"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

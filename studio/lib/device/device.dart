@@ -73,7 +73,7 @@ class Device {
   String get board => _info['firmware_esp32_board'] ?? '';
   bool get hasOta => ['1', 'yes', 'true'].contains(_info['firmware_esp32_ota']);
 
-  /// Grund des letzten Neustarts (ab Firmware 2.0.1-dh2) und ggf. Absturzinfo.
+  /// Grund des letzten Neustarts (ab Firmware 2.0.0-dh2) und ggf. Absturzinfo.
   String get resetReason => _info['firmware_esp32_reset_reason'] ?? '';
   String get lastCrash => _info['firmware_esp32_crash'] ?? '';
 

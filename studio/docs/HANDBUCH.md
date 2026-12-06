@@ -130,5 +130,8 @@ baut die App für Linux, Windows und macOS und legt alles in ein GitHub-Release.
 | Kein Download-Port beim Flashen | BOOT halten, USB einstecken, loslassen, erneut *Komplett flashen* |
 | Releases laden nicht | Internetverbindung, GitHub-Limit (60 Abrufe/Stunde) – später erneut, oder lokale Quelle |
 | macOS meldet „nicht verifiziert“ | Rechtsklick auf die App → *Öffnen* |
+| Live-Bild bleibt bei „Warte auf Bild …“ | Die App fordert den Stream nach 6 s ohne Bild neu an (ab App 0.2.0). Bleibt es leer: Live-Schalter aus und wieder an, sonst USB kurz trennen |
+| Linux: Verbindung bricht beim Einstecken ab | ModemManager greift sich den Port. `sudo ./install.sh` erneut ausführen (die udev-Regel schließt das Gerät jetzt aus) oder `sudo systemctl stop ModemManager` |
+| Meldung „Das Gerät ist vor dem letzten Start abgestürzt …“ | Die Firmware merkt sich den letzten Absturz (Art, Adresse, Task). Text aus dem Protokoll kopieren und melden – damit lässt sich die Ursache finden |
 
 Weitere Hilfe: Protokoll in den Einstellungen kopieren und im Repository als Issue melden.
