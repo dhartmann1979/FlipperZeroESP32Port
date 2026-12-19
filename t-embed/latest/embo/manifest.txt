@@ -1,0 +1,219 @@
+Filetype: Flipper Animation Manifest
+Version: 1
+
+Name: L1_Embo_Signal_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Sleep_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Hello_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Snack_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Trash_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Coding_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Reading_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L2_Embo_Music_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 2
+Max level: 3
+Weight: 3
+
+Name: L2_Embo_Nfc_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 2
+Max level: 3
+Weight: 3
+
+Name: L2_Embo_Infrared_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 2
+Max level: 3
+Weight: 3
+
+Name: L2_Embo_Soldering_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 2
+Max level: 3
+Weight: 3
+
+Name: L2_Embo_Wifi_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 2
+Max level: 3
+Weight: 3
+
+Name: L3_Embo_Satellite_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 3
+Max level: 3
+Weight: 3
+
+Name: L3_Embo_Rain_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 3
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Morning_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Winter_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Summer_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Autumn_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Advent1_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Advent2_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Advent3_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Advent4_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Christmas_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_NewYear_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Halloween_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Easter_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Birthday_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Holiday_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Hungry_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Tired_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3
+
+Name: L1_Embo_Sulk_320x170
+Min butthurt: 0
+Max butthurt: 14
+Min level: 1
+Max level: 3
+Weight: 3

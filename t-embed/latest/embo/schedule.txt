@@ -1,0 +1,32 @@
+# Embo: wann welche Animation läuft (siehe docs/EMBO.md)
+# Zeile: Ordnername: Tags
+# Animationen ohne Eintrag laufen immer. Mit Eintrag nur, solange einer der Tags gilt,
+# dann aber häufiger (Tageszeit/Jahreszeit ×3, Anlass ×12).
+# Tags: morning day evening night | spring summer autumn winter | weekend |
+#       happy hungry tired sad (Embos Laune, siehe docs/EMBO.md) |
+#       advent advent1..advent4 nikolaus christmas silvester newyear valentine carnival easter halloween holiday birthday
+L1_Embo_Sleep_320x170: night, tired
+L3_Embo_Satellite_320x170: evening, night
+
+# Tageszeit und Jahreszeit
+L1_Embo_Morning_320x170: morning
+L1_Embo_Winter_320x170: winter
+L1_Embo_Summer_320x170: summer
+L1_Embo_Autumn_320x170: autumn
+
+# Anlässe (laufen dann deutlich häufiger)
+L1_Embo_Advent1_320x170: advent1
+L1_Embo_Advent2_320x170: advent2
+L1_Embo_Advent3_320x170: advent3
+L1_Embo_Advent4_320x170: advent4
+L1_Embo_Christmas_320x170: christmas
+L1_Embo_NewYear_320x170: silvester, newyear
+L1_Embo_Halloween_320x170: halloween
+L1_Embo_Easter_320x170: easter
+L1_Embo_Birthday_320x170: birthday
+L1_Embo_Holiday_320x170: holiday
+
+# Embos Bedürfnisse (Füttern, Streicheln, Spielen, Schlafen: Taste Rechts auf dem Desktop)
+L1_Embo_Hungry_320x170: hungry
+L1_Embo_Tired_320x170: tired
+L1_Embo_Sulk_320x170: sad
